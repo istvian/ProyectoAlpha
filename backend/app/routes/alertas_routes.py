@@ -6,7 +6,7 @@ from models.proveedor import Articulos
 from schemas.roles import Roles
 
 router = APIRouter()
-ROLES_LECTURA_ALERTAS = (Roles.bodega, Roles.supervisor)
+ROLES_LECTURA_ALERTAS = (Roles.bodega, Roles.supervisor, Roles.finanzas)
 
 
 @router.get(
