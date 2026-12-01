@@ -164,6 +164,12 @@ td {
     transform: scale(0.9);
   }
 }
+.bloqueado {
+  text-align: center;
+  color: #9e9e9e;
+  font-size: 0.8rem;
+  cursor: default;
+}
 
 @media (max-width: 760px) {
   .tableContainer {

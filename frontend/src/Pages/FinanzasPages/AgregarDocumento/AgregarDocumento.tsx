@@ -8,11 +8,26 @@ import { Title } from "../../../Components/Title/Title";
 import css from "./AgregarDocumento.module.css";
 import type {
   FacturaCreate,
+  OrdenCompra,
+  OrdenCompraDetalle,
   Producto,
   Proveedor,
 } from "../../../types/general";
 import { CreateFactura, GetOrdenesCompra } from "../../../Helpers/APIConnector";
-import type { OrdenCompra } from "../../../types/general";
+
+function detalleAProducto(detalle: OrdenCompraDetalle): Producto {
+  return {
+    sku: detalle.sku?.trim() || "",
+    nombre: detalle.nombre,
+    descripcion: "",
+    stock: detalle.cantidad_por_facturar,
+    stock_minimo: 0,
+    precio_neto: Number(detalle.precio_unitario),
+    importe_base: 0,
+    costo_neto: 0,
+    neto_final: 0,
+  };
+}
 
 interface AgregarDocumentoProps {
   onEnd: () => void;
@@ -72,6 +87,13 @@ export function AgregarDocumento({
   const ordenVinculada = ordenesCompra.find(
     (orden) => orden.id === formulario.orden_compra_id,
   );
+  const conOrden = Boolean(formulario.orden_compra_id);
+  const firmaProductos = formulario.productos
+    .map(
+      (producto) =>
+        `${producto.sku}:${producto.stock}:${producto.precio_neto}`,
+    )
+    .join("|");
   const proveedorSeleccionadoId = proveedores.find(
     (proveedor) => proveedor.rut === formulario.rut,
   )?.id;
@@ -117,6 +139,12 @@ export function AgregarDocumento({
       )
     ) {
       setErrorMsg("Cada descuento debe estar entre 0% y 100%.");
+      return;
+    }
+    if (conOrden && formulario.productos.length === 0) {
+      setErrorMsg(
+        "La Orden de Compra no tiene artículos pendientes de facturar con SKU.",
+      );
       return;
     }
     if (formulario.productos.length === 0) {
@@ -179,7 +207,7 @@ export function AgregarDocumento({
   useEffect(() => {
     CalcularDescuentos();
   }, [
-    formulario.productos.length,
+    firmaProductos,
     formulario.descuento1,
     formulario.descuento2,
     formulario.descuento3,
@@ -284,6 +312,7 @@ export function AgregarDocumento({
                     proveedores.find((item) => item.razon_social === data)
                       ?.rut || "",
                   orden_compra_id: undefined,
+                  productos: [],
                 }));
               }}
             />
@@ -310,16 +339,27 @@ export function AgregarDocumento({
                           `${item.numero_orden} · ${item.proveedor}` ===
                           numeroOrden,
                       );
+                const productos = orden
+                  ? orden.detalles
+                      .filter(
+                        (detalle) =>
+                          detalle.cantidad_por_facturar > 0 &&
+                          Boolean(detalle.sku?.trim()),
+                      )
+                      .map(detalleAProducto)
+                  : [];
                 setFormulario((prev) => ({
                   ...prev,
                   orden_compra_id: orden?.id,
+                  productos,
                 }));
               }}
             />
-            {formulario.orden_compra_id && (
+            {conOrden && (
               <p>
                 La recepción ya actualizó el inventario; esta factura solo
-                registrará los datos financieros.
+                registrará los datos financieros. Los productos se cargan
+                automáticamente desde la Orden de Compra y no se pueden editar.
               </p>
             )}
             <InputText
@@ -348,6 +388,7 @@ export function AgregarDocumento({
           <div className={css.row}>
             <Title>Detalles de productos</Title>
             <Btn
+              disabled={conOrden}
               onClick={() => {
                 setShowPopup(true);
               }}
@@ -461,8 +502,9 @@ export function AgregarDocumento({
                   return (
                     <tr key={index}>
                       <td
-                        className={css.delete}
+                        className={conOrden ? css.bloqueado : css.delete}
                         onClick={() => {
+                          if (conOrden) return;
                           setFormulario((prev) => ({
                             ...prev,
                             productos: [
@@ -471,7 +513,7 @@ export function AgregarDocumento({
                           }));
                         }}
                       >
-                        Quitar
+                        {conOrden ? "—" : "Quitar"}
                       </td>
                       <td>{item.nombre}</td>
                       <td>{item.sku.trim() || "Se generará"}</td>
