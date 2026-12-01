@@ -28,7 +28,7 @@ interface CrearOCProps {
 }
 
 export function CrearOC({ onEnd }: CrearOCProps) {
-  const isAllowed = useValidateRol([Rol.bodega]);
+  const isAllowed = useValidateRol([Rol.finanzas]);
   const [roleId, setRoleId] = useState<number | null>(null);
   const [orders, setOrders] = useState<OrdenCompra[]>([]);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
