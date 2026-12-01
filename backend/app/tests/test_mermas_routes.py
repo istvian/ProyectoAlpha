@@ -531,6 +531,55 @@ class MermaRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone((await UsoInterno.get(id=1)).obra_id)
         await Merma.create(articulo=articulo, usuario=usuario, cantidad=1, motivo="Rotura")
 
+    async def test_migracion_postgres_agrega_obra_id_y_cardex(self):
+        consultas = []
+
+        class TransaccionFalsa:
+            async def execute_query(self, sql, values=None):
+                consultas.append(sql)
+
+        class ContextoFalso:
+            async def __aenter__(self):
+                return TransaccionFalsa()
+
+            async def __aexit__(self, *args):
+                return False
+
+        class ConexionFalsa:
+            class capabilities:
+                dialect = "postgres"
+
+            async def execute_query_dict(self, sql, values=None):
+                if "information_schema.tables" in sql:
+                    return [{"name": "mermas"}, {"name": "uso_interno"}]
+                if "information_schema.columns" in sql:
+                    if "mermas" in sql:
+                        return [
+                            {"name": "id", "is_nullable": "NO"},
+                            {"name": "obra_id", "is_nullable": "NO"},
+                        ]
+                    return [{"name": "id", "is_nullable": "NO"}]
+                return []
+
+        with (
+            patch("db.db.Tortoise.get_connection", return_value=ConexionFalsa()),
+            patch("db.db.in_transaction", side_effect=lambda: ContextoFalso()),
+        ):
+            await PrepareMermasUsoInternoSchema()
+
+        self.assertTrue(
+            any('ALTER TABLE "uso_interno" ADD COLUMN "obra_id"' in c for c in consultas)
+        )
+        self.assertIn(
+            'ALTER TABLE "mermas" ALTER COLUMN "obra_id" DROP NOT NULL', consultas
+        )
+        self.assertTrue(
+            any('ALTER TABLE "mermas" ADD COLUMN "cardex_id"' in c for c in consultas)
+        )
+        self.assertTrue(
+            any('ALTER TABLE "uso_interno" ADD COLUMN "cardex_id"' in c for c in consultas)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

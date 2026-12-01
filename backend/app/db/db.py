@@ -158,16 +158,43 @@ async def PrepareSolicitudesMaterialItemsSchema():
         await transaction.execute_query('DROP TABLE "solicitudes_material_items_migracion"')
 
 
+async def _ObtenerTablas(connection) -> set[str]:
+    if connection.capabilities.dialect == "sqlite":
+        filas = await connection.execute_query_dict(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    else:
+        filas = await connection.execute_query_dict(
+            "SELECT table_name AS name FROM information_schema.tables "
+            "WHERE table_schema = current_schema()"
+        )
+    return {fila["name"] for fila in filas}
+
+
+async def _ObtenerColumnas(connection, table: str) -> dict[str, dict]:
+    if connection.capabilities.dialect == "sqlite":
+        filas = await connection.execute_query_dict(
+            f'PRAGMA table_info("{table}")'
+        )
+        return {fila["name"]: fila for fila in filas}
+    filas = await connection.execute_query_dict(
+        "SELECT column_name AS name, is_nullable FROM information_schema.columns "
+        f"WHERE table_schema = current_schema() AND table_name = '{table}'"
+    )
+    return {
+        fila["name"]: {"notnull": fila["is_nullable"] == "NO"}
+        for fila in filas
+    }
+
+
 async def PrepareMermasUsoInternoSchema():
     connection = Tortoise.get_connection("default")
-    if connection.capabilities.dialect != "sqlite":
+    dialect = connection.capabilities.dialect
+    if dialect not in ("sqlite", "postgres"):
         return
 
-    tables = await connection.execute_query_dict(
-        "SELECT name FROM sqlite_master WHERE type = 'table'"
-    )
-    names = {row["name"] for row in tables}
-    if "mermas" in names:
+    names = await _ObtenerTablas(connection)
+    if dialect == "sqlite" and "mermas" in names:
         columns = await connection.execute_query_dict('PRAGMA table_info("mermas")')
         obra = next((column for column in columns if column["name"] == "obra_id"), None)
         if obra is None:
@@ -232,13 +259,19 @@ async def PrepareMermasUsoInternoSchema():
     for table in ("mermas", "uso_interno"):
         if table not in names:
             continue
-        columns = {
-            column["name"]
-            for column in await connection.execute_query_dict(
-                f'PRAGMA table_info("{table}")'
-            )
-        }
+        columns = await _ObtenerColumnas(connection, table)
         async with in_transaction() as transaction:
+            if table == "mermas" and dialect == "postgres":
+                obra = columns.get("obra_id")
+                if obra is None:
+                    await transaction.execute_query(
+                        'ALTER TABLE "mermas" ADD COLUMN "obra_id" '
+                        'INT REFERENCES "obras" ("id") ON DELETE RESTRICT'
+                    )
+                elif obra["notnull"]:
+                    await transaction.execute_query(
+                        'ALTER TABLE "mermas" ALTER COLUMN "obra_id" DROP NOT NULL'
+                    )
             if table == "uso_interno" and "obra_id" not in columns:
                 await transaction.execute_query(
                     'ALTER TABLE "uso_interno" ADD COLUMN "obra_id" '
