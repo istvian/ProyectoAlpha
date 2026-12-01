@@ -259,12 +259,12 @@ datos o usuario devuelve `409`. El frontend conserva temporalmente la solicitud
 pendiente en la pestaña para permitir su reintento tras perder la respuesta.
 Si se cierra la pestaña, no está garantizada su recuperación.
 
-Al iniciar con una base SQLite existente, el esquema de mermas y uso interno
-se adapta conservando los registros. Los movimientos antiguos no se enlazan
-automáticamente con Cardex porque no existe una relación histórica inequívoca.
-Respalde la base antes de actualizar. Esta adaptación y los triggers existentes
-son específicos de SQLite; PostgreSQL/Supabase requiere una migración y pruebas
-propias antes de utilizarlo.
+Al iniciar con una base existente, el esquema de mermas y uso interno se adapta
+conservando los registros, tanto en SQLite como en PostgreSQL/Supabase. Los
+movimientos antiguos no se enlazan automáticamente con Cardex porque no existe
+una relación histórica inequívoca. Respalde la base antes de actualizar. Las
+demás migraciones heredadas y los triggers siguen siendo específicos de SQLite;
+PostgreSQL/Supabase requiere revisarlas y probarlas antes de utilizarlo.
 
 ### 8. Revisar indicadores y administrar usuarios
 
